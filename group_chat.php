@@ -1,0 +1,12 @@
+<?php
+session_start(); require_once 'DBconnect.php'; require_once 'auth.php'; require_once 'trip_access.php'; require_student();
+$trip_id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT); if (!$trip_id) { header('Location: browse_trips.php'); exit(); }
+$trip = require_active_trip_member($conn, $trip_id, $_SESSION['student_id']); $message = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $body = trim($_POST['body'] ?? '');
+    if ($body === '' || strlen($body) > 2000) $message = 'Write a message of up to 2,000 characters.';
+    else { $add = $conn->prepare('INSERT INTO trip_message (trip_id, sender_id, body) VALUES (?, ?, ?)'); $add->bind_param('iss', $trip_id, $_SESSION['student_id'], $body); $add->execute(); $add->close(); header('Location: group_chat.php?id=' . $trip_id); exit(); }
+}
+$list = $conn->prepare('SELECT m.body, m.created_at, s.name, m.sender_id FROM trip_message m JOIN student s ON s.student_id=m.sender_id WHERE m.trip_id=? ORDER BY m.created_at ASC, m.message_id ASC'); $list->bind_param('i', $trip_id); $list->execute(); $messages = $list->get_result();
+$active_page = 'mine';
+?><!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Group Chat | TripMate</title><link rel="stylesheet" href="css/style.css?v=13"></head><body class="trip-page"><?php require 'nav.php'; ?><main class="trip-main"><section class="trip-card collaboration-card"><a class="back-link" href="trip_details.php?id=<?= $trip_id ?>">← Back to <?= htmlspecialchars($trip['title']) ?></a><h1>Group chat</h1><p class="subtitle">Only active trip members can see or send messages.</p><?php if ($message): ?><div class="message error"><?= htmlspecialchars($message) ?></div><?php endif; ?><div class="message-list"><?php if ($messages->num_rows === 0): ?><p class="empty-state">Start the conversation with your trip group.</p><?php endif; ?><?php while ($row = $messages->fetch_assoc()): ?><article class="chat-message <?= $row['sender_id'] === $_SESSION['student_id'] ? 'own-message' : '' ?>"><strong><?= htmlspecialchars($row['name']) ?></strong><span><?= htmlspecialchars($row['body']) ?></span><small><?= date('M j, g:i A', strtotime($row['created_at'])) ?></small></article><?php endwhile; ?></div><form method="post" class="inline-form"><textarea name="body" maxlength="2000" required placeholder="Write a message..."></textarea><button class="create-trip-button">Send</button></form></section></main></body></html>
